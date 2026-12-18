@@ -92,8 +92,15 @@ export const Storefront: React.FC<StorefrontProps> = ({
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           >
-            <span className="brand-word">{storeName}</span>
-            <span className="brand-sub">{t.brandSubtitle}</span>
+            <img
+              src="/images/incity-emblem.webp"
+              alt={storeName}
+              className="brand-emblem"
+            />
+            <span className="brand-text-col">
+              <span className="brand-word">{storeName}</span>
+              <span className="brand-sub">{t.brandSubtitle}</span>
+            </span>
           </button>
 
           <nav className="header-nav" aria-label="Categories">
@@ -349,11 +356,14 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
       <footer className="site-footer">
         <div className="container footer-inner">
-          <div>
-            <strong style={{ fontFamily: 'var(--font-serif-en)', fontSize: 18 }}>
-              {storeName}
-            </strong>{' '}
-            · {t.footerCodNote}
+          <div className="footer-brand">
+            <img src="/images/incity-emblem.webp" alt={storeName} />
+            <div>
+              <strong style={{ fontFamily: 'var(--font-serif-en)', fontSize: 18 }}>
+                {storeName}
+              </strong>{' '}
+              · {t.footerCodNote}
+            </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <span>

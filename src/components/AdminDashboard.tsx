@@ -706,8 +706,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return (
       <div className="auth-gate">
         <div className="auth-card">
-          <span className="hero-kicker">inCity Store</span>
-          <h1 style={{ margin: 0, fontSize: 22 }}>{t.adminTitle}</h1>
+          <img
+            src="/images/incity-logo-full.webp"
+            alt="inCity Store"
+            className="auth-brand-logo"
+          />
+          <h1 style={{ margin: 0, fontSize: 21 }}>{t.adminTitle}</h1>
           <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: 14 }}>
             {t.adminSignInDesc}
           </p>
@@ -751,6 +755,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return (
       <div className="auth-gate">
         <div className="auth-card">
+          <img
+            src="/images/incity-logo-full.webp"
+            alt="inCity Store"
+            className="auth-brand-logo"
+          />
           <h1 style={{ margin: 0, fontSize: 20 }}>{t.unauthorizedTitle}</h1>
           <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: 14 }}>
             {t.unauthorizedDesc}
@@ -779,9 +788,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="admin-shell">
       <header className="admin-topbar">
-        <div className="admin-topbar-title">
-          <strong>{t.adminTitle}</strong>
-          <span>{user.email}</span>
+        <div className="admin-topbar-brand">
+          <img src="/images/incity-emblem.webp" alt="inCity Store" />
+          <div className="admin-topbar-title">
+            <strong>{t.adminTitle}</strong>
+            <span>{user.email}</span>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: 6 }}>
@@ -1913,6 +1925,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               {savingSettings ? t.saving : t.saveSettings}
             </button>
+
+            <div className="admin-card" style={{ textAlign: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>
+                {locale === 'ar' ? 'ملفات شعار inCity Store المطوّر (عالي الدقة)' : 'inCity Store Brand Kit (HD Transparent PNG)'}
+              </h3>
+              <img
+                src="/images/incity-logo-full.webp"
+                alt="inCity Store Logo"
+                className="auth-brand-logo"
+                style={{ width: 150 }}
+              />
+              <div className="two-col">
+                <a
+                  href="/images/incity-logo-full.png"
+                  download="inCity-Store-Logo-Full.png"
+                  className="btn btn-outline btn-sm"
+                >
+                  {locale === 'ar' ? 'تحميل الشعار الكامل PNG' : 'Download Full Logo'}
+                </a>
+                <a
+                  href="/images/incity-emblem.png"
+                  download="inCity-Store-Emblem.png"
+                  className="btn btn-outline btn-sm"
+                >
+                  {locale === 'ar' ? 'تحميل الأيقونة الشفافة PNG' : 'Download Emblem PNG'}
+                </a>
+              </div>
+            </div>
           </form>
         )}
       </main>

@@ -1,18 +1,18 @@
 :root {
-  /* Quiet Luxury Horology Palette (Warm Alabaster, Deep Obsidian, Champagne Brass) */
+  /* inCity Quiet Luxury Palette (Warm Alabaster, Midnight Navy, Brushed Champagne Gold) */
   --bg: hsl(40, 33%, 97%);
-  --bg-subtle: hsl(38, 28%, 93%);
+  --bg-subtle: hsl(38, 26%, 93%);
   --surface: hsl(0, 0%, 100%);
   --surface-elevated: hsl(40, 25%, 99%);
-  --ink: hsl(34, 10%, 9%);
-  --ink-secondary: hsl(34, 8%, 34%);
-  --ink-muted: hsl(34, 7%, 52%);
-  --border: hsla(34, 12%, 14%, 0.1);
-  --border-strong: hsla(34, 12%, 14%, 0.2);
-  --accent: hsl(36, 38%, 45%);
-  --accent-soft: hsla(36, 38%, 45%, 0.1);
-  --accent-dark: hsl(36, 42%, 34%);
-  --cta-bg: hsl(34, 10%, 9%);
+  --ink: hsl(217, 54%, 13%);
+  --ink-secondary: hsl(216, 18%, 35%);
+  --ink-muted: hsl(216, 11%, 52%);
+  --border: hsla(217, 35%, 14%, 0.1);
+  --border-strong: hsla(217, 35%, 14%, 0.2);
+  --accent: hsl(36, 40%, 48%);
+  --accent-soft: hsla(36, 40%, 48%, 0.11);
+  --accent-dark: hsl(36, 44%, 36%);
+  --cta-bg: hsl(217, 54%, 13%);
   --cta-ink: hsl(40, 33%, 97%);
   --success: hsl(153, 41%, 30%);
   --success-soft: hsl(150, 38%, 93%);
@@ -34,11 +34,11 @@
   --radius-lg: 20px;
   --radius-pill: 999px;
 
-  --shadow-xs: 0 1px 2px hsla(34, 20%, 10%, 0.04);
-  --shadow-sm: 0 6px 20px hsla(34, 20%, 10%, 0.06);
-  --shadow-lg: 0 22px 48px hsla(34, 20%, 10%, 0.14);
+  --shadow-xs: 0 1px 2px hsla(217, 30%, 12%, 0.04);
+  --shadow-sm: 0 6px 20px hsla(217, 30%, 12%, 0.06);
+  --shadow-lg: 0 22px 48px hsla(217, 30%, 12%, 0.14);
 
-  --header-h: 64px;
+  --header-h: 68px;
   --container-max: 1220px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -111,7 +111,7 @@ a {
   top: 0;
   z-index: 40;
   height: var(--header-h);
-  background: hsla(40, 33%, 97%, 0.9);
+  background: hsla(40, 33%, 97%, 0.92);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
@@ -126,11 +126,24 @@ a {
 }
 
 .brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.1;
+  text-align: start;
+}
+
+.brand-emblem {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.brand-text-col {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  line-height: 1.1;
-  text-align: start;
 }
 
 .brand-word {
@@ -144,7 +157,39 @@ a {
 .brand-sub {
   font-size: 11px;
   color: var(--ink-muted);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footer-brand img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.auth-brand-logo {
+  width: 170px;
+  height: auto;
+  margin-inline: auto;
+  object-fit: contain;
+}
+
+.admin-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-topbar-brand img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .header-nav {

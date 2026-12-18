@@ -39,9 +39,10 @@ Last updated: 2026-12-18
 - [x] Release verified ruleset to `cloud.firestore/incity-store-db`
 - [x] Run TypeScript check (`npm run typecheck`), Vite production build (`npm run build`), and syntax check (`node --check server.js`)
 
-### Milestone 5 — Live Cloud Run Deployment & Push
+### Milestone 5 — Live Cloud Run Deployment, Branding & Push
 - [x] Deploy to Google Cloud Run (`incity-store`, `europe-west1`, Starter Tier)
 - [x] Authorize live Cloud Run URLs in Firebase Auth domains
+- [x] Redesign & integrate refined luxury **inCity Store** swan-and-gears logo across header, footer, admin dashboard, favicons, OG image, PWA icons (`192px`/`512px`), and midnight-navy + champagne-gold palette
 - [x] Push final code & updated `docs/PROJECT_STATUS.md` + `docs/HANDOFF.md` to GitHub `main`
 
 ---
