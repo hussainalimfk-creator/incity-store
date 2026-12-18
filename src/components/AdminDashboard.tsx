@@ -1269,7 +1269,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
                             style={{ padding: 8, borderRadius: 8, border: '1px solid var(--border-strong)' }}
                           />
-                          <div style={{ display: 'flex', gap: 6 }}>
+                          <div className="input-action-row">
                             <input
                               type="number"
                               inputMode="numeric"
@@ -1282,11 +1282,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   )
                                 )
                               }
-                              style={{ flex: 1, padding: 8, borderRadius: 8, border: '1px solid var(--border-strong)' }}
+                              style={{ padding: 8, borderRadius: 8, border: '1px solid var(--border-strong)' }}
                             />
                             <button
                               type="button"
                               className="btn btn-danger-outline btn-sm"
+                              style={{ paddingInline: 10 }}
+                              aria-label={t.remove}
                               onClick={() =>
                                 setPVariants((prev) => prev.filter((_, i) => i !== idx))
                               }
@@ -1339,7 +1341,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           )
                         }
                       />
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div className="input-action-row">
                         <input
                           type="text"
                           placeholder={locale === 'ar' ? 'القيمة (مثل: ستيل ضد الصدأ)' : 'Value'}
@@ -1355,6 +1357,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
+                          style={{ paddingInline: 10 }}
+                          aria-label={t.remove}
                           onClick={() =>
                             setPAttributes((prev) => prev.filter((_, i) => i !== idx))
                           }
@@ -1703,39 +1707,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {settingsForm.shippingZones.map((zone, idx) => (
                 <div key={zone.id + idx} className="summary-box">
-                  <div className="two-col">
-                    <input
-                      type="text"
-                      placeholder="الاسم بالعربي (مثل: بغداد)"
-                      value={zone.labelAr}
-                      onChange={(e) => updateShippingZone(idx, { labelAr: e.target.value })}
-                      style={{ padding: 8, borderRadius: 8, border: '1px solid var(--border-strong)' }}
-                    />
-                    <input
-                      type="text"
-                      dir="ltr"
-                      placeholder="English (e.g. Baghdad)"
-                      value={zone.labelEn}
-                      onChange={(e) => updateShippingZone(idx, { labelEn: e.target.value })}
-                      style={{ padding: 8, borderRadius: 8, border: '1px solid var(--border-strong)' }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      placeholder="5000"
-                      value={zone.fee}
-                      onChange={(e) =>
-                        updateShippingZone(idx, { fee: Math.max(0, Number(e.target.value) || 0) })
-                      }
-                      style={{ flex: 1, padding: 8, borderRadius: 8, border: '1px solid var(--border-strong)' }}
-                    />
+                  <div className="zone-card-head">
+                    <strong style={{ fontSize: 13.5 }}>
+                      {locale === 'ar' ? `منطقة توصيل #${idx + 1}` : `Delivery Zone #${idx + 1}`}
+                    </strong>
                     {settingsForm.shippingZones.length > 1 && (
                       <button
                         type="button"
                         className="btn btn-danger-outline btn-sm"
+                        style={{ minHeight: 32, padding: '4px 10px', fontSize: 12 }}
                         onClick={() =>
                           setSettingsForm({
                             ...settingsForm,
@@ -1743,9 +1723,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           })
                         }
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={13} />
+                        <span>{t.remove}</span>
                       </button>
                     )}
+                  </div>
+                  <div className="two-col">
+                    <input
+                      type="text"
+                      placeholder="الاسم بالعربي (مثل: بغداد)"
+                      value={zone.labelAr}
+                      onChange={(e) => updateShippingZone(idx, { labelAr: e.target.value })}
+                      style={{ padding: 9, borderRadius: 8, border: '1px solid var(--border-strong)' }}
+                    />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      placeholder="English (e.g. Baghdad)"
+                      value={zone.labelEn}
+                      onChange={(e) => updateShippingZone(idx, { labelEn: e.target.value })}
+                      style={{ padding: 9, borderRadius: 8, border: '1px solid var(--border-strong)' }}
+                    />
+                  </div>
+                  <div className="input-action-row">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      placeholder={locale === 'ar' ? `أجور التوصيل (${currency})` : `Fee (${currency})`}
+                      value={zone.fee}
+                      onChange={(e) =>
+                        updateShippingZone(idx, { fee: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      style={{ padding: 9, borderRadius: 8, border: '1px solid var(--border-strong)' }}
+                    />
+                    <span className="field-hint" style={{ flexShrink: 0, fontWeight: 600 }}>
+                      {currency}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -1862,18 +1876,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : 'Add the store owner’s Gmail here so they can sign in with one tap from their phone.'}
               </p>
 
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="input-action-row">
                 <input
                   type="email"
                   dir="ltr"
                   placeholder="uncle@gmail.com"
                   value={newAdminEmail}
                   onChange={(e) => setNewAdminEmail(e.target.value)}
-                  style={{ flex: 1, minHeight: 42, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-strong)' }}
+                  style={{ minHeight: 42, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-strong)' }}
                 />
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
+                  style={{ minHeight: 42, paddingInline: 12 }}
                   onClick={() => {
                     const clean = newAdminEmail.trim().toLowerCase();
                     if (!clean || !clean.includes('@')) return;

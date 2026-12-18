@@ -1388,8 +1388,58 @@ a {
 
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.two-col > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-card,
+.summary-box {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-card input:not([type='checkbox']),
+.admin-card select,
+.admin-card textarea,
+.summary-box input:not([type='checkbox']),
+.summary-box select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.input-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.input-action-row > input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+}
+
+.input-action-row > button {
+  flex-shrink: 0;
+}
+
+.zone-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
 }
 
 .section-heading {
