@@ -6,6 +6,10 @@ import express from 'express';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import {
+  validateIraqiMobile,
+  getIraqiPhoneErrorMessage,
+} from './shared/iraqPhone.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,6 +48,8 @@ function sha256Hex(value) {
 }
 
 function normalizePhoneDigits(phone) {
+  const parsed = validateIraqiMobile(phone);
+  if (parsed.valid) return parsed.digitsOnly;
   const digits = String(phone || '').replace(/[^\d]/g, '');
   if (!digits) return '';
   if (digits.startsWith('07') && digits.length === 11) {
@@ -681,8 +687,12 @@ app.post('/api/orders', async (req, res) => {
     if (!customerName || String(customerName).trim().length < 2) {
       return res.status(400).json({ error: 'Customer name is required' });
     }
-    if (!customerPhone || String(customerPhone).replace(/[^\d+]/g, '').length < 7) {
-      return res.status(400).json({ error: 'Valid phone number is required' });
+    const phoneCheck = validateIraqiMobile(customerPhone);
+    if (!phoneCheck.valid) {
+      return res.status(400).json({
+        error: getIraqiPhoneErrorMessage(phoneCheck.reason, locale === 'en' ? 'en' : 'ar'),
+        code: `invalid_phone_${phoneCheck.reason}`,
+      });
     }
     if (!address || String(address).trim().length < 4) {
       return res.status(400).json({ error: 'Delivery address is required' });
@@ -762,7 +772,7 @@ app.post('/api/orders', async (req, res) => {
       orderNumber,
       status: 'new',
       customerName: String(customerName).trim().slice(0, 120),
-      customerPhone: String(customerPhone).trim().slice(0, 40),
+      customerPhone: phoneCheck.e164,
       shippingZoneId: zone.id,
       shippingZoneLabelAr: zone.labelAr || '',
       shippingZoneLabelEn: zone.labelEn || '',
@@ -1022,6 +1032,17 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'At least one shipping zone is required' });
     }
 
+    let normalizedWhatsapp = String(body.whatsappPhone || '').trim();
+    if (normalizedWhatsapp) {
+      const waCheck = validateIraqiMobile(normalizedWhatsapp);
+      if (!waCheck.valid) {
+        return res.status(400).json({
+          error: getIraqiPhoneErrorMessage(waCheck.reason, 'ar'),
+        });
+      }
+      normalizedWhatsapp = waCheck.e164;
+    }
+
     const ts = nowIso();
     const publicUpdate = {
       storeNameAr: String(body.storeNameAr || 'inCity Store').trim().slice(0, 100),
@@ -1029,7 +1050,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       taglineAr: String(body.taglineAr || '').trim().slice(0, 200),
       taglineEn: String(body.taglineEn || '').trim().slice(0, 200),
       currency: ['IQD', 'USD'].includes(body.currency) ? body.currency : 'IQD',
-      whatsappPhone: String(body.whatsappPhone || '').trim().slice(0, 32),
+      whatsappPhone: normalizedWhatsapp,
       shippingZones: zones,
       metaPixelId: String(body.metaPixelId || '').replace(/[^\d]/g, '').slice(0, 40),
       metaCapiEnabled: Boolean(body.metaCapiEnabled),

@@ -14,5 +14,5 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "firebase-applet-config.json"]
+  "include": ["src", "shared", "firebase-applet-config.json"]
 }

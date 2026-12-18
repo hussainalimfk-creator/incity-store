@@ -3,6 +3,10 @@ import { CheckCircle2, MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from
 import type { CartItem, Locale, StoreSettings } from '../types';
 import { COPY, formatMoney, pickLang } from '../lib/i18n';
 import {
+  getIraqiPhoneErrorMessage,
+  validateIraqiMobile,
+} from '../../shared/iraqPhone.js';
+import {
   generateMetaEventId,
   getMetaCookies,
   trackInitiateCheckout,
@@ -50,11 +54,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [selectedZoneId, setSelectedZoneId] = useState<string>(zones[0]?.id || 'baghdad');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
+
+  const phoneCheck = useMemo(() => validateIraqiMobile(customerPhone), [customerPhone]);
+  const showPhoneError =
+    !phoneCheck.valid &&
+    customerPhone.trim().length > 0 &&
+    (phoneTouched ||
+      phoneCheck.reason === 'too_long' ||
+      phoneCheck.reason === 'invalid_chars' ||
+      phoneCheck.reason === 'fake_pattern');
 
   useEffect(() => {
     if (!zones.some((z) => z.id === selectedZoneId) && zones[0]) {
@@ -87,12 +101,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setPhoneTouched(true);
 
-    if (
-      customerName.trim().length < 2 ||
-      customerPhone.replace(/[^\d+]/g, '').length < 7 ||
-      address.trim().length < 4
-    ) {
+    if (customerName.trim().length < 2) {
+      setError(t.validationError);
+      return;
+    }
+    if (!phoneCheck.valid) {
+      setError(getIraqiPhoneErrorMessage(phoneCheck.reason, locale));
+      return;
+    }
+    if (address.trim().length < 4) {
       setError(t.validationError);
       return;
     }
@@ -107,7 +126,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customerName: customerName.trim(),
-          customerPhone: customerPhone.trim(),
+          customerPhone: phoneCheck.e164,
           shippingZoneId: selectedZone.id,
           address: address.trim(),
           notes: notes.trim(),
@@ -355,13 +374,41 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <input
                     id="cod-phone"
                     type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     dir="ltr"
                     required
-                    maxLength={40}
-                    placeholder={t.phonePlaceholder}
+                    maxLength={24}
+                    placeholder="0773 339 6587 / +9647733396587"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onBlur={() => setPhoneTouched(true)}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      if (error) setError('');
+                    }}
+                    style={
+                      showPhoneError
+                        ? { borderColor: 'var(--danger)' }
+                        : phoneCheck.valid
+                          ? { borderColor: 'var(--success)' }
+                          : undefined
+                    }
                   />
+                  {phoneCheck.valid ? (
+                    <span className="field-hint" style={{ color: 'var(--success)' }} dir="ltr">
+                      ✓ {phoneCheck.displayInternational}
+                    </span>
+                  ) : showPhoneError ? (
+                    <span className="field-hint" style={{ color: 'var(--danger)' }} role="alert">
+                      {getIraqiPhoneErrorMessage(phoneCheck.reason, locale)}
+                    </span>
+                  ) : (
+                    <span className="field-hint">
+                      {locale === 'ar'
+                        ? 'يقبل 07XXXXXXXXX أو +9647XXXXXXXXX أو 9647XXXXXXXXX'
+                        : 'Accepts 07XXXXXXXXX, 9647XXXXXXXXX, or +9647XXXXXXXXX'}
+                    </span>
+                  )}
                 </div>
 
                 <div className="field">

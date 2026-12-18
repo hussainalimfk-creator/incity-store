@@ -57,6 +57,10 @@ import {
 } from '../lib/firebase';
 import { COPY, formatMoney, pickLang } from '../lib/i18n';
 import { compressMobileImage } from '../lib/imageCompressor';
+import {
+  getIraqiPhoneErrorMessage,
+  validateIraqiMobile,
+} from '../../shared/iraqPhone.js';
 
 interface AdminDashboardProps {
   categories: Category[];
@@ -631,13 +635,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     if (!settingsForm) return;
-    setSavingSettings(true);
     setSettingsStatus('');
+
+    let normalizedWhatsapp = settingsForm.whatsappPhone.trim();
+    if (normalizedWhatsapp) {
+      const waCheck = validateIraqiMobile(normalizedWhatsapp);
+      if (!waCheck.valid) {
+        setSettingsStatus(`⚠️ ${getIraqiPhoneErrorMessage(waCheck.reason, locale)}`);
+        return;
+      }
+      normalizedWhatsapp = waCheck.e164;
+    }
+
+    setSavingSettings(true);
     try {
       const res = await authedFetch('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify({
           ...settingsForm,
+          whatsappPhone: normalizedWhatsapp,
           metaCapiAccessToken: capiTokenInput.trim() || undefined,
         }),
       });
@@ -647,7 +663,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setCapiTokenInput('');
       setSettingsStatus(t.settingsSaved);
     } catch (err: unknown) {
-      setSettingsStatus(err instanceof Error ? err.message : 'Save error');
+      setSettingsStatus(`⚠️ ${err instanceof Error ? err.message : 'Save error'}`);
     } finally {
       setSavingSettings(false);
     }
@@ -1615,8 +1631,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {tab === 'settings' && settingsForm && (
           <form onSubmit={handleSaveSettings} className="form-stack">
             {settingsStatus && (
-              <div className="alert alert-success" role="status">
-                <CheckCircle2 size={15} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
+              <div
+                className={`alert ${settingsStatus.startsWith('⚠️') ? 'alert-error' : 'alert-success'}`}
+                role={settingsStatus.startsWith('⚠️') ? 'alert' : 'status'}
+              >
+                {!settingsStatus.startsWith('⚠️') && (
+                  <CheckCircle2 size={15} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
+                )}
                 {settingsStatus}
               </div>
             )}
@@ -1670,13 +1691,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <label>{locale === 'ar' ? 'رقم واتساب المتجر' : 'Store WhatsApp'}</label>
                   <input
                     type="tel"
+                    inputMode="tel"
                     dir="ltr"
-                    placeholder="9647700000000"
+                    maxLength={24}
+                    placeholder="07733396587 / +964..."
                     value={settingsForm.whatsappPhone}
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, whatsappPhone: e.target.value })
                     }
                   />
+                  {settingsForm.whatsappPhone.trim() &&
+                    (() => {
+                      const check = validateIraqiMobile(settingsForm.whatsappPhone);
+                      return check.valid ? (
+                        <span className="field-hint" style={{ color: 'var(--success)' }} dir="ltr">
+                          ✓ {check.displayInternational}
+                        </span>
+                      ) : (
+                        <span className="field-hint" style={{ color: 'var(--danger)' }}>
+                          {getIraqiPhoneErrorMessage(check.reason, locale)}
+                        </span>
+                      );
+                    })()}
                 </div>
               </div>
             </div>
