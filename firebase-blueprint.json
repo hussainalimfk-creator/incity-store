@@ -1,0 +1,431 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Server-managed store administrator authorized to access the mobile dashboard and manage catalog/orders.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin.",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google email address of the admin.",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "description": "Admin role: owner or manager.",
+          "pattern": "^(owner|manager)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when admin access was granted.",
+          "maxLength": 64
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Category": {
+      "title": "Store Category",
+      "description": "Extensible product category supporting watches today and clothing/accessories in the future.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-safe identifier.",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "nameAr": {
+          "type": "string",
+          "description": "Category display name in Arabic.",
+          "maxLength": 100
+        },
+        "nameEn": {
+          "type": "string",
+          "description": "Category display name in English.",
+          "maxLength": 100
+        },
+        "descriptionAr": {
+          "type": "string",
+          "description": "Short Arabic subtitle for the category.",
+          "maxLength": 240
+        },
+        "descriptionEn": {
+          "type": "string",
+          "description": "Short English subtitle for the category.",
+          "maxLength": 240
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether visible to shoppers."
+        },
+        "supportsVariants": {
+          "type": "boolean",
+          "description": "Hint enabling size/color variants by default (e.g. clothing)."
+        },
+        "attributeKeys": {
+          "type": "array",
+          "description": "Suggested attribute labels for products in this category."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update.",
+          "maxLength": 64
+        }
+      },
+      "required": ["slug", "nameAr", "nameEn", "sortOrder", "isActive", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Bilingual product supporting both simple single-SKU watches and multi-variant clothing/accessories.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-safe slug.",
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Reference ID in categories collection.",
+          "maxLength": 128
+        },
+        "titleAr": {
+          "type": "string",
+          "description": "Product name in Arabic.",
+          "maxLength": 160
+        },
+        "titleEn": {
+          "type": "string",
+          "description": "Product name in English.",
+          "maxLength": 160
+        },
+        "descriptionAr": {
+          "type": "string",
+          "description": "Product description in Arabic.",
+          "maxLength": 2000
+        },
+        "descriptionEn": {
+          "type": "string",
+          "description": "Product description in English.",
+          "maxLength": 2000
+        },
+        "price": {
+          "type": "number",
+          "description": "Base selling price in store currency."
+        },
+        "compareAtPrice": {
+          "type": "number",
+          "description": "Optional original price before discount (0 if none)."
+        },
+        "stock": {
+          "type": "number",
+          "description": "Total available inventory count."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether visible on storefront."
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether highlighted in featured showcase."
+        },
+        "imageUrls": {
+          "type": "array",
+          "description": "List of relative /api/images/... or /images/... URLs."
+        },
+        "attributes": {
+          "type": "array",
+          "description": "Flexible key/value product specifications (bilingual)."
+        },
+        "hasVariants": {
+          "type": "boolean",
+          "description": "True when product uses multiple variants (color/size)."
+        },
+        "variants": {
+          "type": "array",
+          "description": "Variant definitions (id, labelAr, labelEn, price, stock, sku)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp.",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO last update timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "slug",
+        "categoryId",
+        "titleAr",
+        "titleEn",
+        "price",
+        "stock",
+        "isActive",
+        "isFeatured",
+        "imageUrls",
+        "hasVariants",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductImage": {
+      "title": "Compressed Product Image",
+      "description": "Server-managed WebP compressed product photo uploaded from mobile camera/gallery.",
+      "type": "object",
+      "properties": {
+        "mimeType": {
+          "type": "string",
+          "description": "Image MIME type (image/webp, image/jpeg, image/png).",
+          "maxLength": 40
+        },
+        "dataBase64": {
+          "type": "string",
+          "description": "Base64-encoded compressed image payload (< 650 KB)."
+        },
+        "byteLength": {
+          "type": "number",
+          "description": "Original binary size in bytes."
+        },
+        "uploadedBy": {
+          "type": "string",
+          "description": "Admin UID who uploaded the image.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO upload timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": ["mimeType", "dataBase64", "byteLength", "uploadedBy", "createdAt"]
+    },
+    "Order": {
+      "title": "Cash-on-Delivery Order",
+      "description": "Customer COD order created and updated exclusively by verified backend endpoints.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "description": "Human-friendly order reference (e.g. INC-1042).",
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "description": "Order fulfillment status.",
+          "pattern": "^(new|preparing|delivered|cancelled)$"
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer full name.",
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer Iraqi or international phone number.",
+          "maxLength": 40
+        },
+        "shippingZoneId": {
+          "type": "string",
+          "description": "Selected shipping zone ID.",
+          "maxLength": 64
+        },
+        "shippingZoneLabelAr": {
+          "type": "string",
+          "description": "Snapshot of zone Arabic name.",
+          "maxLength": 100
+        },
+        "shippingZoneLabelEn": {
+          "type": "string",
+          "description": "Snapshot of zone English name.",
+          "maxLength": 100
+        },
+        "address": {
+          "type": "string",
+          "description": "Delivery street/neighborhood/landmark.",
+          "maxLength": 400
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional delivery notes.",
+          "maxLength": 400
+        },
+        "items": {
+          "type": "array",
+          "description": "Ordered item snapshots with verified prices."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Sum of line items in store currency."
+        },
+        "shippingFee": {
+          "type": "number",
+          "description": "Applied delivery fee in store currency."
+        },
+        "total": {
+          "type": "number",
+          "description": "Final COD total (subtotal + shippingFee)."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency ISO code (e.g. IQD or USD).",
+          "maxLength": 8
+        },
+        "locale": {
+          "type": "string",
+          "description": "Customer interface language (ar or en).",
+          "pattern": "^(ar|en)$"
+        },
+        "metaEventId": {
+          "type": "string",
+          "description": "Shared event_id for Browser Pixel & Server CAPI deduplication.",
+          "maxLength": 80
+        },
+        "capiStatus": {
+          "type": "string",
+          "description": "Outcome of server-side CAPI Purchase dispatch.",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO order creation timestamp.",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO order update timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "orderNumber",
+        "status",
+        "customerName",
+        "customerPhone",
+        "shippingZoneId",
+        "address",
+        "items",
+        "subtotal",
+        "shippingFee",
+        "total",
+        "currency",
+        "metaEventId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StorePublicSettings": {
+      "title": "Public Store Settings",
+      "description": "Publicly readable store branding, currency, shipping zones, and non-secret Meta Pixel ID.",
+      "type": "object",
+      "properties": {
+        "storeNameAr": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "storeNameEn": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "taglineAr": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "taglineEn": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "shippingZones": {
+          "type": "array",
+          "description": "Configurable COD delivery zones (e.g. Baghdad 5000, Governorates 7000)."
+        },
+        "metaPixelId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "metaCapiEnabled": {
+          "type": "boolean"
+        },
+        "metaTestEventCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["storeNameAr", "storeNameEn", "currency", "shippingZones", "updatedAt"]
+    },
+    "StoreSecrets": {
+      "title": "Server-Only Store Secrets",
+      "description": "Private server-only configuration (Meta CAPI Access Token and allowed admin emails). Never readable by clients.",
+      "type": "object",
+      "properties": {
+        "metaCapiAccessToken": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "allowedAdminEmails": {
+          "type": "array",
+          "description": "Lowercase Google email addresses authorized to claim admin access."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["allowedAdminEmails", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": "AdminUser",
+      "description": "Server-managed administrator records; authenticated users may get only their own record."
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Publicly readable catalog categories; writable only by verified admins."
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Publicly readable catalog products; writable only by verified admins."
+    },
+    "/product_images/{imageId}": {
+      "schema": "ProductImage",
+      "description": "Server-managed compressed WebP product photos served via /api/images/:id."
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Customer COD orders; readable only by admins, written exclusively by backend Admin SDK."
+    },
+    "/store_settings/{docId}": {
+      "schema": "StorePublicSettings",
+      "description": "Publicly readable store settings (docId = 'public'); written exclusively by backend Admin SDK."
+    },
+    "/store_secrets/{docId}": {
+      "schema": "StoreSecrets",
+      "description": "Private server-only secrets (Meta CAPI token & admin allowlist); denied to all client access."
+    }
+  }
+}

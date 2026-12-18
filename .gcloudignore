@@ -1,0 +1,9 @@
+.git/
+.gitignore
+.env
+.env.*
+.cache/
+node_modules/.cache/
+docs/
+README.md
+*.log

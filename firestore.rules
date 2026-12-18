@@ -1,0 +1,154 @@
+rules_version = '2';
+
+// Assumed Data Model (inCity Store — named database: incity-store-db):
+// - Collection admins/{uid} (server-owned): uid (string<=128), email (string<=200), role ('owner'|'manager'), createdAt (string<=64)
+// - Collection categories/{categoryId}: slug (string<=80, ^[a-z0-9-]+$), nameAr (string<=100), nameEn (string<=100),
+//     descriptionAr (opt string<=240), descriptionEn (opt string<=240), sortOrder (number 0..1000),
+//     isActive (bool), supportsVariants (opt bool), attributeKeys (opt list<=20), updatedAt (string<=64)
+// - Collection products/{productId}: slug (string<=120, ^[a-z0-9-]+$), categoryId (string<=128),
+//     titleAr (string<=160), titleEn (string<=160), descriptionAr (opt string<=2000), descriptionEn (opt string<=2000),
+//     price (number>=0), compareAtPrice (opt number>=0), stock (number>=0), isActive (bool), isFeatured (bool),
+//     imageUrls (list 1..10), attributes (opt list<=25), hasVariants (bool), variants (opt list<=50),
+//     createdAt (string<=64, immutable), updatedAt (string<=64)
+// - Collection product_images/{imageId} (server-owned): compressed WebP photos served via /api/images/:id
+// - Collection orders/{orderId} (server-owned writes): COD orders containing customer PII (name, phone, address)
+// - Collection store_settings/{docId} (server-owned writes): docId == 'public' holds storefront branding, currency, shippingZones, metaPixelId
+// - Collection store_secrets/{docId} (server-only): holds Meta CAPI Access Token & allowedAdminEmails
+//
+// Access Matrix:
+// - admins/{uid}: get = owner uid only; list/create/update/delete = denied (Admin SDK only via /api/admin/bootstrap)
+// - categories/{categoryId}: get/list = public (storefront catalog); create/update/delete = verified admin with schema validation
+// - products/{productId}: get/list = public (storefront catalog); create/update/delete = verified admin with schema validation & immutable createdAt
+// - product_images/{imageId}: all client ops = denied (Admin SDK only via /api/images/:id & /api/admin/images)
+// - orders/{orderId}: get/list = verified admin only (protects customer PII); create/update/delete = denied (Admin SDK only via /api/orders & /api/admin/orders/:id)
+// - store_settings/{docId}: get = public for docId == 'public' only; list/create/update/delete = denied (Admin SDK only via /api/admin/settings)
+// - store_secrets/{docId}: all client ops = denied (Admin SDK only)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isBootstrapOwner() {
+      return isAuthenticated()
+        && request.auth.token.email == 'hussainalimfk@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapOwner()
+        || (isAuthenticated()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['owner', 'manager']);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidCategory(data) {
+      return hasRequiredFields(['slug', 'nameAr', 'nameEn', 'sortOrder', 'isActive', 'updatedAt'])
+        && hasOnlyAllowedFields([
+          'slug', 'nameAr', 'nameEn', 'descriptionAr', 'descriptionEn',
+          'sortOrder', 'isActive', 'supportsVariants', 'attributeKeys', 'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$')
+        && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 100
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100
+        && (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 240))
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 240))
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.isActive is bool
+        && (!('supportsVariants' in data) || data.supportsVariants is bool)
+        && (!('attributeKeys' in data) || (data.attributeKeys is list && data.attributeKeys.size() <= 20))
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProduct(data) {
+      return hasRequiredFields([
+          'slug', 'categoryId', 'titleAr', 'titleEn', 'price', 'stock',
+          'isActive', 'isFeatured', 'imageUrls', 'hasVariants', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'slug', 'categoryId', 'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'price', 'compareAtPrice', 'stock', 'isActive', 'isFeatured',
+          'imageUrls', 'attributes', 'hasVariants', 'variants', 'createdAt', 'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9-]+$')
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
+        && data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 160
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160
+        && (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 2000))
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 2000))
+        && data.price is number && data.price >= 0 && data.price <= 1000000000
+        && (!('compareAtPrice' in data) || (data.compareAtPrice is number && data.compareAtPrice >= 0 && data.compareAtPrice <= 1000000000))
+        && data.stock is number && data.stock >= 0 && data.stock <= 1000000
+        && data.isActive is bool
+        && data.isFeatured is bool
+        && data.imageUrls is list && data.imageUrls.size() >= 1 && data.imageUrls.size() <= 10
+        && (!('attributes' in data) || (data.attributes is list && data.attributes.size() <= 25))
+        && data.hasVariants is bool
+        && (!('variants' in data) || (data.variants is list && data.variants.size() <= 50))
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create: if isAdmin() && isValidCategory(request.resource.data);
+      allow update: if isAdmin() && isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create: if isAdmin() && isValidProduct(request.resource.data);
+      allow update: if isAdmin()
+        && isValidProduct(request.resource.data)
+        && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /product_images/{imageId} {
+      allow read, write: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /store_settings/{docId} {
+      allow get: if docId == 'public';
+      allow list, create, update, delete: if false;
+    }
+
+    match /store_secrets/{docId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
