@@ -280,6 +280,179 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+// ---------- Server-Side In-Memory Cache Layer (Cost-Zero Free-Tier Optimizer) ----------
+
+const CONFIG_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes (invalidated immediately on admin settings save)
+const STOREFRONT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes (invalidated immediately on admin catalog edits)
+const IMAGE_CACHE_MAX_BYTES = 48 * 1024 * 1024; // 48 MB cap inside Cloud Run memory
+const IMAGE_CACHE_MAX_ITEMS = 600;
+
+class ImageLruCache {
+  constructor(maxBytes, maxItems) {
+    this.maxBytes = maxBytes;
+    this.maxItems = maxItems;
+    this.map = new Map();
+    this.totalBytes = 0;
+    this.hits = 0;
+    this.misses = 0;
+  }
+
+  get(id) {
+    const entry = this.map.get(id);
+    if (!entry) {
+      this.misses += 1;
+      return null;
+    }
+    this.hits += 1;
+    // Refresh recency (move to tail)
+    this.map.delete(id);
+    this.map.set(id, entry);
+    return entry;
+  }
+
+  set(id, entry) {
+    if (!entry || !entry.buffer || entry.byteLength > this.maxBytes) return;
+    const prev = this.map.get(id);
+    if (prev) {
+      this.totalBytes -= prev.byteLength;
+      this.map.delete(id);
+    }
+    this.map.set(id, entry);
+    this.totalBytes += entry.byteLength;
+
+    while (this.totalBytes > this.maxBytes || this.map.size > this.maxItems) {
+      const oldestKey = this.map.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = this.map.get(oldestKey);
+      this.map.delete(oldestKey);
+      if (oldest) this.totalBytes -= oldest.byteLength;
+    }
+  }
+
+  delete(id) {
+    const prev = this.map.get(id);
+    if (!prev) return;
+    this.totalBytes -= prev.byteLength;
+    this.map.delete(id);
+  }
+
+  stats() {
+    return {
+      items: this.map.size,
+      bytes: this.totalBytes,
+      hits: this.hits,
+      misses: this.misses,
+    };
+  }
+}
+
+const imageCache = new ImageLruCache(IMAGE_CACHE_MAX_BYTES, IMAGE_CACHE_MAX_ITEMS);
+const inFlightImages = new Map();
+
+let configCache = null; // { settings, secrets, expiresAt }
+let inFlightConfig = null;
+
+let storefrontCache = null; // { jsonString, etag, expiresAt, productCount, categoryCount }
+let inFlightStorefront = null;
+
+function computeWeakEtag(input) {
+  return `W/"${crypto.createHash('sha1').update(input).digest('hex').slice(0, 16)}"`;
+}
+
+function invalidateConfigCache() {
+  configCache = null;
+}
+
+function invalidateStorefrontCache() {
+  storefrontCache = null;
+}
+
+async function getStoreConfigCached({ forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && configCache && now < configCache.expiresAt) {
+    return configCache;
+  }
+  if (!forceRefresh && inFlightConfig) {
+    return inFlightConfig;
+  }
+
+  const fetchPromise = (async () => {
+    const [settingsSnap, secretsSnap] = await Promise.all([
+      db.collection('store_settings').doc('public').get(),
+      db.collection('store_secrets').doc('integrations').get(),
+    ]);
+    const entry = {
+      settings: settingsSnap.data() || {},
+      secrets: secretsSnap.data() || {},
+      expiresAt: Date.now() + CONFIG_CACHE_TTL_MS,
+    };
+    configCache = entry;
+    return entry;
+  })();
+
+  inFlightConfig = fetchPromise;
+  try {
+    return await fetchPromise;
+  } finally {
+    if (inFlightConfig === fetchPromise) {
+      inFlightConfig = null;
+    }
+  }
+}
+
+async function getStorefrontCached() {
+  const now = Date.now();
+  if (storefrontCache && now < storefrontCache.expiresAt) {
+    return { entry: storefrontCache, cacheStatus: 'HIT' };
+  }
+  if (inFlightStorefront) {
+    const entry = await inFlightStorefront;
+    return { entry, cacheStatus: 'HIT' };
+  }
+
+  const fetchPromise = (async () => {
+    await ensureSeeded();
+    const [catSnap, prodSnap, config] = await Promise.all([
+      db.collection('categories').where('isActive', '==', true).get(),
+      db.collection('products').where('isActive', '==', true).get(),
+      getStoreConfigCached(),
+    ]);
+
+    const categories = catSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+
+    const products = prodSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+    const payload = {
+      categories,
+      products,
+      settings: config.settings,
+      cachedAt: nowIso(),
+    };
+    const jsonString = JSON.stringify(payload);
+    const entry = {
+      jsonString,
+      etag: computeWeakEtag(jsonString),
+      expiresAt: Date.now() + STOREFRONT_CACHE_TTL_MS,
+      productCount: products.length,
+      categoryCount: categories.length,
+    };
+    storefrontCache = entry;
+    return entry;
+  })();
+
+  inFlightStorefront = fetchPromise;
+  try {
+    const entry = await fetchPromise;
+    return { entry, cacheStatus: 'MISS' };
+  } finally {
+    if (inFlightStorefront === fetchPromise) {
+      inFlightStorefront = null;
+    }
+  }
+}
+
 // ---------- Meta Conversions API (CAPI) Helper ----------
 
 async function sendMetaCapiEvent({
@@ -292,13 +465,7 @@ async function sendMetaCapiEvent({
   fbp,
   fbc,
 }) {
-  const [settingsSnap, secretsSnap] = await Promise.all([
-    db.collection('store_settings').doc('public').get(),
-    db.collection('store_secrets').doc('integrations').get(),
-  ]);
-
-  const settings = settingsSnap.data() || {};
-  const secrets = secretsSnap.data() || {};
+  const { settings, secrets } = await getStoreConfigCached();
 
   if (!settings.metaPixelId || !settings.metaCapiEnabled || !secrets.metaCapiAccessToken) {
     return { status: 'skipped_unconfigured' };
@@ -638,7 +805,20 @@ async function ensureSeeded() {
 
 app.get('/api/health', async (_req, res) => {
   await ensureSeeded();
-  res.json({ ok: true, service: 'incity-store', timestamp: nowIso() });
+  const imgStats = imageCache.stats();
+  res.json({
+    ok: true,
+    service: 'incity-store',
+    timestamp: nowIso(),
+    cache: {
+      storefrontCached: Boolean(storefrontCache && Date.now() < storefrontCache.expiresAt),
+      configCached: Boolean(configCache && Date.now() < configCache.expiresAt),
+      imageItems: imgStats.items,
+      imageMB: Number((imgStats.bytes / (1024 * 1024)).toFixed(2)),
+      imageHits: imgStats.hits,
+      imageMisses: imgStats.misses,
+    },
+  });
 });
 
 app.get('/api/bootstrap-store', async (_req, res) => {
@@ -646,23 +826,87 @@ app.get('/api/bootstrap-store', async (_req, res) => {
   res.json({ ok: true });
 });
 
+// Cached public storefront bundle (categories + active products + public settings)
+app.get('/api/storefront', async (req, res) => {
+  try {
+    const { entry, cacheStatus } = await getStorefrontCached();
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.setHeader('ETag', entry.etag);
+    res.setHeader('X-Cache', cacheStatus);
+
+    if (req.headers['if-none-match'] === entry.etag) {
+      return res.status(304).end();
+    }
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.send(entry.jsonString);
+  } catch (err) {
+    console.error('Storefront cache error:', err);
+    return res.status(500).json({ error: 'Failed to load storefront catalog' });
+  }
+});
+
+async function loadImageCached(id) {
+  const cached = imageCache.get(id);
+  if (cached) {
+    return { entry: cached, cacheStatus: 'HIT' };
+  }
+
+  let fetchPromise = inFlightImages.get(id);
+  if (fetchPromise) {
+    const entry = await fetchPromise;
+    return { entry, cacheStatus: entry ? 'HIT' : 'MISS' };
+  }
+
+  fetchPromise = (async () => {
+    const snap = await db.collection('product_images').doc(id).get();
+    if (!snap.exists) return null;
+    const { mimeType, dataBase64 } = snap.data() || {};
+    if (!dataBase64) return null;
+    const buffer = Buffer.from(dataBase64, 'base64');
+    const entry = {
+      buffer,
+      mimeType: mimeType || 'image/webp',
+      byteLength: buffer.length,
+      etag: computeWeakEtag(buffer),
+    };
+    imageCache.set(id, entry);
+    return entry;
+  })();
+
+  inFlightImages.set(id, fetchPromise);
+  try {
+    const entry = await fetchPromise;
+    return { entry, cacheStatus: 'MISS' };
+  } finally {
+    if (inFlightImages.get(id) === fetchPromise) {
+      inFlightImages.delete(id);
+    }
+  }
+}
+
 app.get('/api/images/:id', async (req, res) => {
   try {
     const id = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
     if (!id) return res.status(400).send('Invalid image id');
 
-    const snap = await db.collection('product_images').doc(id).get();
-    if (!snap.exists) {
+    const { entry, cacheStatus } = await loadImageCached(id);
+    if (!entry) {
       return res.status(404).send('Image not found');
     }
-    const { mimeType, dataBase64 } = snap.data();
-    const buffer = Buffer.from(dataBase64, 'base64');
-    res.setHeader('Content-Type', mimeType || 'image/webp');
+
+    res.setHeader('Content-Type', entry.mimeType);
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.send(buffer);
+    res.setHeader('ETag', entry.etag);
+    res.setHeader('X-Cache', cacheStatus);
+
+    if (req.headers['if-none-match'] === entry.etag) {
+      return res.status(304).end();
+    }
+    return res.send(entry.buffer);
   } catch (err) {
     console.error('Image serve error:', err);
-    res.status(500).send('Failed to load image');
+    return res.status(500).send('Failed to load image');
   }
 });
 
@@ -701,8 +945,7 @@ app.post('/api/orders', async (req, res) => {
       return res.status(400).json({ error: 'Cart items are required' });
     }
 
-    const settingsSnap = await db.collection('store_settings').doc('public').get();
-    const settings = settingsSnap.data() || {};
+    const { settings } = await getStoreConfigCached();
     const zones = Array.isArray(settings.shippingZones) ? settings.shippingZones : [];
     const zone = zones.find((z) => z.id === shippingZoneId) || zones[0];
     if (!zone) {
@@ -945,6 +1188,14 @@ app.post('/api/admin/images', requireAdmin, async (req, res) => {
       createdAt: nowIso(),
     });
 
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    imageCache.set(id, {
+      buffer,
+      mimeType,
+      byteLength: buffer.length,
+      etag: computeWeakEtag(buffer),
+    });
+
     res.status(201).json({ id, url: `/api/images/${id}`, byteLength });
   } catch (err) {
     console.error('Image upload error:', err);
@@ -957,6 +1208,7 @@ app.delete('/api/admin/images/:id', requireAdmin, async (req, res) => {
     const id = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
     if (!id) return res.status(400).json({ error: 'Invalid image id' });
     await db.collection('product_images').doc(id).delete();
+    imageCache.delete(id);
     res.json({ deleted: true });
   } catch (err) {
     console.error('Image delete error:', err);
@@ -1088,6 +1340,9 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       secretsRef.set(secretsUpdate, { merge: true }),
     ]);
 
+    invalidateConfigCache();
+    invalidateStorefrontCache();
+
     // Revoke any non-owner admin documents whose email was removed from allowedAdminEmails
     const allAdmins = await db.collection('admins').get();
     const revokeOps = [];
@@ -1111,6 +1366,12 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
     console.error('Settings update error:', err);
     res.status(500).json({ error: 'Failed to save settings' });
   }
+});
+
+// Immediately flush cached storefront catalog after admin product/category writes
+app.post('/api/admin/cache/invalidate', requireAdmin, (_req, res) => {
+  invalidateStorefrontCache();
+  res.json({ ok: true, invalidatedAt: nowIso() });
 });
 
 // Smart Iraqi/Arabic -> English Auto-Translate Endpoint
@@ -1164,14 +1425,19 @@ app.post('/api/admin/meta/test', requireAdmin, async (req, res) => {
 // ---------- Static Frontend & SPA Fallback ----------
 
 const distDir = path.join(__dirname, 'dist');
+const distAssetsDir = path.join(distDir, 'assets');
+if (fs.existsSync(distAssetsDir)) {
+  app.use('/assets', express.static(distAssetsDir, { maxAge: '1y', immutable: true }));
+}
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir, { maxAge: '1h', index: false }));
+  app.use(express.static(distDir, { maxAge: '1d', index: false }));
 }
 
 app.use((req, res, next) => {
   if (req.method === 'GET' && !req.path.startsWith('/api/')) {
     const indexPath = path.join(distDir, 'index.html');
     if (fs.existsSync(indexPath)) {
+      res.setHeader('Cache-Control', 'no-cache');
       return res.sendFile(indexPath);
     }
   }

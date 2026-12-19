@@ -88,66 +88,103 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Trigger initial server seed check and subscribe to public catalog & settings in Firestore
+  // Load storefront from cached server endpoint (zero Firestore reads per shopper);
+  // keep real-time Firestore listeners exclusively for the Admin Dashboard.
   useEffect(() => {
-    fetch('/api/bootstrap-store').catch(() => {});
+    let cancelled = false;
+    let unsubCategories: (() => void) | null = null;
+    let unsubProducts: (() => void) | null = null;
+    let unsubSettings: (() => void) | null = null;
 
-    const unsubCategories = onSnapshot(
-      collection(db, 'categories'),
-      (snap) => {
-        setCategories(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Category, 'id'>) }))
-        );
-      },
-      (err) => {
-        try {
-          handleFirestoreError(err, OperationType.LIST, 'categories');
-        } catch {
-          // logged structurally
+    const attachFirestoreListeners = () => {
+      if (cancelled) return;
+      unsubCategories = onSnapshot(
+        collection(db, 'categories'),
+        (snap) => {
+          setCategories(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Category, 'id'>) }))
+          );
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'categories');
+          } catch {
+            // logged structurally
+          }
         }
-      }
-    );
+      );
 
-    const unsubProducts = onSnapshot(
-      collection(db, 'products'),
-      (snap) => {
-        setProducts(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))
-        );
-        setLoading(false);
-      },
-      (err) => {
-        setLoading(false);
-        try {
-          handleFirestoreError(err, OperationType.LIST, 'products');
-        } catch {
-          // logged structurally
+      unsubProducts = onSnapshot(
+        collection(db, 'products'),
+        (snap) => {
+          setProducts(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }))
+          );
+          setLoading(false);
+        },
+        (err) => {
+          setLoading(false);
+          try {
+            handleFirestoreError(err, OperationType.LIST, 'products');
+          } catch {
+            // logged structurally
+          }
         }
-      }
-    );
+      );
 
-    const unsubSettings = onSnapshot(
-      doc(db, 'store_settings', 'public'),
-      (snap) => {
-        if (snap.exists()) {
-          setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<StoreSettings>) });
+      unsubSettings = onSnapshot(
+        doc(db, 'store_settings', 'public'),
+        (snap) => {
+          if (snap.exists()) {
+            setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<StoreSettings>) });
+          }
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.GET, 'store_settings/public');
+          } catch {
+            // logged structurally
+          }
         }
-      },
-      (err) => {
+      );
+    };
+
+    if (route.mode === 'admin') {
+      fetch('/api/bootstrap-store').catch(() => {});
+      attachFirestoreListeners();
+    } else {
+      (async () => {
         try {
-          handleFirestoreError(err, OperationType.GET, 'store_settings/public');
+          const res = await fetch('/api/storefront', {
+            headers: { Accept: 'application/json' },
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = (await res.json()) as {
+            categories?: Category[];
+            products?: Product[];
+            settings?: Partial<StoreSettings>;
+          };
+          if (cancelled) return;
+          if (Array.isArray(data.categories)) setCategories(data.categories);
+          if (Array.isArray(data.products)) setProducts(data.products);
+          if (data.settings) {
+            setSettings({ ...DEFAULT_SETTINGS, ...data.settings });
+          }
+          setLoading(false);
         } catch {
-          // logged structurally
+          // Graceful resilience fallback if API is unreachable during local dev
+          attachFirestoreListeners();
         }
-      }
-    );
+      })();
+    }
 
     return () => {
-      unsubCategories();
-      unsubProducts();
-      unsubSettings();
+      cancelled = true;
+      unsubCategories?.();
+      unsubProducts?.();
+      unsubSettings?.();
     };
-  }, []);
+  }, [route.mode]);
 
   // Dynamically initialize Meta Pixel whenever Pixel ID is configured from Admin Settings
   useEffect(() => {

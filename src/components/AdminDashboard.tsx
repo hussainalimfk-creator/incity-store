@@ -502,6 +502,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       try {
         await setDoc(doc(db, 'products', productId), payload);
+        authedFetch('/api/admin/cache/invalidate', { method: 'POST' }).catch(() => {});
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `products/${productId}`);
       }
@@ -520,6 +521,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         isActive: !p.isActive,
         updatedAt: new Date().toISOString(),
       });
+      authedFetch('/api/admin/cache/invalidate', { method: 'POST' }).catch(() => {});
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `products/${p.id}`);
     }
@@ -529,6 +531,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!window.confirm(t.deleteConfirm)) return;
     try {
       await deleteDoc(doc(db, 'products', p.id));
+      authedFetch('/api/admin/cache/invalidate', { method: 'POST' }).catch(() => {});
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `products/${p.id}`);
     }
@@ -612,6 +615,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       };
       try {
         await setDoc(doc(db, 'categories', id), payload);
+        authedFetch('/api/admin/cache/invalidate', { method: 'POST' }).catch(() => {});
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `categories/${id}`);
       }
@@ -625,6 +629,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!window.confirm(t.deleteConfirm)) return;
     try {
       await deleteDoc(doc(db, 'categories', cat.id));
+      authedFetch('/api/admin/cache/invalidate', { method: 'POST' }).catch(() => {});
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `categories/${cat.id}`);
     }

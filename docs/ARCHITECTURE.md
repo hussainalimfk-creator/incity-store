@@ -6,7 +6,8 @@
 - **Backend:** Express.js (`server.js`) running on Node.js (`Cloud Run` Starter Tier, `europe-west1`, `$0/month`).
 - **Database:** Firestore Enterprise named database (`incity-store-db`, `--free-tier-limited`).
 - **Authentication:** Firebase Authentication (Google Sign-In only via `signInWithPopup`; backend verifies ID tokens with `firebase-admin/auth`).
-- **Image Pipeline:** Client-side HTML5 Canvas resizes S23 Ultra camera photos (max `1000px`) and compresses them to `WebP` (~40–100 KB) before uploading to `POST /api/admin/images`. Stored in Firestore `product_images` and served via `GET /api/images/:id` with `Cache-Control: public, max-age=31536000, immutable`.
+- **Image Pipeline:** Client-side HTML5 Canvas resizes S23 Ultra camera photos (max `1000px`) and compresses them to `WebP` (~40–100 KB) before uploading to `POST /api/admin/images`. Stored in Firestore `product_images` and served via `GET /api/images/:id` through a 48 MB server-side in-memory LRU cache with request coalescing, `ETag` (`304`), and `Cache-Control: public, max-age=31536000, immutable`.
+- **Server-Side Caching Layer:** Public storefront traffic reads active catalog & settings from cached `GET /api/storefront` (5-minute TTL + `ETag` + request coalescing, zero client Firestore reads per shopper), and Meta CAPI/order shipping reads use a 5-minute cached store config — cutting Firestore reads by 95%+. Admin catalog & settings writes invalidate the cache immediately via `PUT /api/admin/settings` and `POST /api/admin/cache/invalidate`.
 
 ---
 
